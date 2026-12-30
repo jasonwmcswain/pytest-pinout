@@ -587,6 +587,158 @@ class TestCheckCycles:
         graph = self._build_graph_from_files(tmp_path)
         assert check_cycles(graph) == []
 
+    def test_disjoint_subdir_overrides_do_not_fabricate_phantom_cycle(self, tmp_path: Path) -> None:
+        """Repro A: acyclic overrides in separate subdirs must not be stitched together."""
+        _write(
+            tmp_path / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def a(b: int) -> int:
+                return b
+
+            @pytest.fixture
+            def b() -> int:
+                return 1
+
+            @pytest.fixture
+            def c(d: int) -> int:
+                return d
+
+            @pytest.fixture
+            def d() -> int:
+                return 2
+            """,
+        )
+        _write(
+            tmp_path / "dir_one" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def b(c: int) -> int:
+                return c
+            """,
+        )
+        _write(
+            tmp_path / "dir_two" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def d(a: int) -> int:
+                return a
+            """,
+        )
+        graph = self._build_graph_from_files(tmp_path)
+        assert check_cycles(graph) == []
+
+    def test_sibling_test_module_overrides_do_not_fabricate_phantom_cycle(
+        self, tmp_path: Path
+    ) -> None:
+        """Repro B: acyclic overrides in sibling test modules must not be stitched together."""
+        _write(
+            tmp_path / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def a(b: int) -> int:
+                return b
+
+            @pytest.fixture
+            def b() -> int:
+                return 1
+
+            @pytest.fixture
+            def c(d: int) -> int:
+                return d
+
+            @pytest.fixture
+            def d() -> int:
+                return 2
+            """,
+        )
+        _write(
+            tmp_path / "test_one.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def b(c: int) -> int:
+                return c
+
+            def test_one(a: int) -> None:
+                assert a == 2
+            """,
+        )
+        _write(
+            tmp_path / "test_two.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def d(a: int) -> int:
+                return a
+
+            def test_two(c: int) -> None:
+                assert c == 1
+            """,
+        )
+        graph = self._build_graph_from_files(tmp_path)
+        assert check_cycles(graph) == []
+
+    def test_multilevel_shadow_cycle_detected_regardless_of_shadow_pairs_order(
+        self, tmp_path: Path
+    ) -> None:
+        """Deep override b(a) below intermediate super-shadow b(b) cycles with root a(b)."""
+        _write(
+            tmp_path / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def a(b: int) -> int:
+                return b
+
+            @pytest.fixture
+            def b() -> int:
+                return 1
+            """,
+        )
+        _write(
+            tmp_path / "mid" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def b(b: int) -> int:
+                return b + 1
+            """,
+        )
+        _write(
+            tmp_path / "mid" / "alpha" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def b(a: int) -> int:
+                return a
+            """,
+        )
+        graph = self._build_graph_from_files(tmp_path)
+        violations = check_cycles(graph)
+        assert len(violations) == 1
+        assert violations[0].code == "PIN006"
+        assert "a -> b -> a" in violations[0].message
+
+        graph.shadow_pairs.reverse()
+        reversed_violations = check_cycles(graph)
+        assert len(reversed_violations) == 1
+        assert reversed_violations[0].code == "PIN006"
+        assert "a -> b -> a" in reversed_violations[0].message
+
 
 class TestCheckUntypedAndOrphaned:
     def test_fixture_annotation_policy_and_boundary_override(self, tmp_path: Path) -> None:

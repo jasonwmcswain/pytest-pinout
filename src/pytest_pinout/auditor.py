@@ -13,14 +13,21 @@ from pytest_pinout.indexer import discover_files, index_project
 from pytest_pinout.manifests import get_all_manifest_fixtures, is_bundled_plugin_fallback
 from pytest_pinout.model import (
     SCOPE_RANK,
+    BindingEdge,
     ConsumerSocket,
     ContractViolation,
     FixturePin,
+    ModuleIndex,
     PinoutConfig,
     PolicyLevel,
     ProjectGraph,
 )
-from pytest_pinout.resolver import load_dynamic_edges, resolve_graph
+from pytest_pinout.resolver import (
+    _ancestor_conftests,
+    _iter_plugin_modules,
+    load_dynamic_edges,
+    resolve_graph,
+)
 from pytest_pinout.type_bridge import check_type_contracts
 
 _PinKey = tuple[Path, str | None, str, int]
@@ -249,56 +256,16 @@ def check_shadowing(graph: ProjectGraph, config: PinoutConfig) -> list[ContractV
     return violations
 
 
-def check_cycles(graph: ProjectGraph) -> list[ContractViolation]:
-    """Detect ``PIN006`` circular dependencies on the distinct-key fixture DAG."""
-    pins_by_key = _all_pins_by_key(graph)
-    adj_sets: dict[_PinKey, set[_PinKey]] = {}
-    for edge in graph.edges:
-        if edge.consumer.kind != "fixture" or edge.provider is None:
-            continue
-        src_key = _consumer_pin_key(edge.consumer)
-        if src_key not in pins_by_key:
-            continue
-        dst_key = _pin_key(edge.provider)
-        adj_sets.setdefault(src_key, set()).add(dst_key)
-
-    # Propagate cross-layer shadowing into ancestor fixture dependencies while excluding
-    # super-shadowing (override -> ancestor) and disjoint sibling scopes.
-    for override, ancestor in graph.shadow_pairs:
-        if override.is_builtin or is_bundled_plugin_fallback(ancestor):
-            continue
-        ov_key = _pin_key(override)
-        anc_key = _pin_key(ancestor)
-        if ov_key == anc_key or not override.owner_dir.parts:
-            continue
-        ov_dir = override.owner_dir.resolve()
-        ov_is_conftest = override.file.name == "conftest.py"
-        for src_key, dsts in list(adj_sets.items()):
-            if anc_key not in dsts or src_key == ov_key:
-                continue
-            src_pin = pins_by_key.get(src_key)
-            if src_pin is None or not src_pin.owner_dir.parts:
-                continue
-            if override.class_name is not None and (
-                src_pin.file != override.file or src_pin.class_name != override.class_name
-            ):
-                continue
-            src_dir = src_pin.owner_dir.resolve()
-            same_scope = (
-                (src_pin.file == override.file)
-                or (src_pin.file.name == "conftest.py" and ov_dir.is_relative_to(src_dir))
-                or (ov_is_conftest and src_dir.is_relative_to(ov_dir))
-            )
-            if same_scope:
-                dsts.add(ov_key)
-
+def _find_cycles_in_adj(
+    adj_sets: dict[_PinKey, set[_PinKey]],
+    pins_by_key: dict[_PinKey, FixturePin],
+    seen_cycles: set[tuple[_PinKey, ...]],
+    violations: list[ContractViolation],
+) -> None:
     adj: dict[_PinKey, tuple[_PinKey, ...]] = {
         key: tuple(sorted(neighbors, key=_pin_sort_key)) for key, neighbors in adj_sets.items()
     }
-
     color: dict[_PinKey, int] = {}
-    seen_cycles: set[tuple[_PinKey, ...]] = set()
-    violations: list[ContractViolation] = []
 
     for start in sorted(adj, key=_pin_sort_key):
         if color.get(start, 0) != 0:
@@ -352,6 +319,98 @@ def check_cycles(graph: ProjectGraph) -> list[ContractViolation]:
                 path_pos[nxt] = len(path)
                 path.append(nxt)
                 stack.append((nxt, 0))
+
+
+def _active_fixtures_for_scope(
+    mod: ModuleIndex,
+    class_name: str | None,
+    ancestor_cfs: Sequence[ModuleIndex],
+    plugin_mods: Sequence[ModuleIndex],
+) -> dict[str, FixturePin]:
+    """Return the active fixture pin per name using pytest's scope precedence."""
+    active_by_name: dict[str, FixturePin] = {}
+
+    def _register(source_mod: ModuleIndex, cls: str | None) -> None:
+        for pin in reversed(source_mod.fixtures):
+            if pin.class_name != cls:
+                continue
+            if pin.name not in active_by_name:
+                active_by_name[pin.name] = pin
+
+    if class_name is not None:
+        _register(mod, class_name)
+    _register(mod, None)
+    for cf_mod in ancestor_cfs:
+        _register(cf_mod, None)
+    mod_resolved = mod.file.resolve()
+    for plugin_mod in plugin_mods:
+        if plugin_mod.file.resolve() == mod_resolved:
+            continue
+        _register(plugin_mod, None)
+    return active_by_name
+
+
+def check_cycles(graph: ProjectGraph) -> list[ContractViolation]:
+    """Detect ``PIN006`` circular dependencies on raw edges and per active scope."""
+    pins_by_key = _all_pins_by_key(graph)
+    raw_adj: dict[_PinKey, set[_PinKey]] = {}
+    edges_by_src: dict[_PinKey, list[BindingEdge]] = {}
+    for edge in graph.edges:
+        if edge.consumer.kind != "fixture" or edge.provider is None:
+            continue
+        src_key = _consumer_pin_key(edge.consumer)
+        if src_key not in pins_by_key:
+            continue
+        dst_key = _pin_key(edge.provider)
+        raw_adj.setdefault(src_key, set()).add(dst_key)
+        edges_by_src.setdefault(src_key, []).append(edge)
+
+    seen_cycles: set[tuple[_PinKey, ...]] = set()
+    violations: list[ContractViolation] = []
+    # Check raw resolved edges first to catch direct cycles, self-loops, and synthetic graphs.
+    _find_cycles_in_adj(raw_adj, pins_by_key, seen_cycles, violations)
+
+    root_resolved = graph.root.resolve()
+    modules_by_path: dict[Path, ModuleIndex] = {
+        path.resolve(): mod for path, mod in graph.modules.items()
+    }
+    for path in sorted(graph.modules, key=lambda p: p.as_posix()):
+        mod = graph.modules[path]
+        if not mod.fixtures and not mod.consumers:
+            continue
+        ancestor_cfs = _ancestor_conftests(mod.file, root_resolved, modules_by_path)
+        plugin_mods = _iter_plugin_modules(mod, ancestor_cfs, root_resolved, modules_by_path)
+        class_names = sorted(
+            {p.class_name for p in mod.fixtures if p.class_name is not None}
+            | {c.class_name for c in mod.consumers if c.class_name is not None}
+        )
+        scopes: list[str | None] = [None, *class_names]
+        for class_name in scopes:
+            active_by_name = _active_fixtures_for_scope(mod, class_name, ancestor_cfs, plugin_mods)
+            scope_adj: dict[_PinKey, set[_PinKey]] = {}
+            worklist: list[FixturePin] = list(active_by_name.values())
+            visited_src: set[_PinKey] = set()
+            while worklist:
+                src_pin = worklist.pop()
+                src_key = _pin_key(src_pin)
+                if src_key in visited_src:
+                    continue
+                visited_src.add(src_key)
+                for edge in edges_by_src.get(src_key, ()):
+                    if edge.provider is None:
+                        continue
+                    if edge.param_name == src_pin.name:
+                        # Preserve explicit super-shadowing target instead of remapping to self.
+                        dst_pin = edge.provider
+                    else:
+                        dst_pin = active_by_name.get(edge.param_name, edge.provider)
+                    dst_key = _pin_key(dst_pin)
+                    if dst_key not in pins_by_key:
+                        continue
+                    scope_adj.setdefault(src_key, set()).add(dst_key)
+                    if dst_key not in visited_src:
+                        worklist.append(dst_pin)
+            _find_cycles_in_adj(scope_adj, pins_by_key, seen_cycles, violations)
 
     return violations
 
