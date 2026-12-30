@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pytest-pinout"
+version = "1.0.1"
+description = "Static and runtime fixture contract verifier and DAG auditor for pytest 8/9+"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "Jason", email = "1102978+jasonwmcswain@users.noreply.github.com" }]
+keywords = ["pytest", "fixtures", "typing", "static-analysis", "contracts", "dag", "testing"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pytest>=8.0",
+    "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+beartype = ["beartype>=0.18"]
+dev = [
+    "pytest-cov>=5.0",
+    "coverage[toml]>=7.6",
+    "pytest-xdist>=3.5",
+    "ruff>=0.8",
+    "ty>=0.0.1a1",
+    "mypy>=1.10",
+    "pyright>=1.1.380",
+    "beartype>=0.18",
+    "build>=1.2",
+    "twine>=5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/jasonwmcswain/pytest-pinout"
+Repository = "https://github.com/jasonwmcswain/pytest-pinout"
+Issues = "https://github.com/jasonwmcswain/pytest-pinout/issues"
+
+[project.entry-points.pytest11]
+pinout = "pytest_pinout.plugin"
+
+[project.scripts]
+pinout = "pytest_pinout.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pytest_pinout"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "W", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["src/pytest_pinout"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
