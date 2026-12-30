@@ -390,3 +390,19 @@ def test_init_manifests_writes_default_and_custom_output(
 
     assert main(["init-manifests", "--root", str(tmp_path / "missing")]) == 2
     assert capsys.readouterr().err
+
+
+def test_check_audit_runtime_error_exits_two(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def _boom(*args: object, **kwargs: object) -> object:
+        raise RuntimeError("mypy crashed")
+
+    monkeypatch.setattr("pytest_pinout.cli.audit_project", _boom)
+
+    code = main(["check", "--root", str(tmp_path)])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "mypy crashed" in err

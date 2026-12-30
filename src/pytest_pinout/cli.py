@@ -166,7 +166,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
             fast=bool(args.fast),
             type_checker=args.type_checker,
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"error: audit failed: {exc}", file=sys.stderr)
         return 2
 

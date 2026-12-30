@@ -306,6 +306,9 @@ python_files = "test_*.py"
             "require_fixture_annotations",
         ),
         ("[[tool.pinout.boundaries]]\ndefault_visibility = 'public'\n", "path"),
+        ('[[tool.pinout.boundaries]]\npath = ""\n', "path"),
+        ('[[tool.pinout.boundaries]]\npath = "   "\n', "path"),
+        ('[[tool.pinout.boundaries]]\npath = "/"\n', "path"),
         ("[tool.pinout]\nboundaries = 'oops'\n", "boundaries"),
         ("[tool.pytest.ini_options]\ntestpaths = 123\n", "testpaths"),
         ('[tool.pinout]\nstrict_shadowing = "false"\n', "strict_shadowing"),
@@ -353,4 +356,19 @@ def test_match_boundary_first_match_wins(tmp_path: Path) -> None:
     assert (
         match_boundary(tmp_path / "src/app.py", tmp_path, PinoutConfig(boundaries=(catch_all,)))
         == catch_all
+    )
+    dot_slash = BoundaryPolicy(path="./", default_visibility="public")
+    assert (
+        match_boundary(tmp_path / "src/app.py", tmp_path, PinoutConfig(boundaries=(dot_slash,)))
+        == dot_slash
+    )
+    root_only = BoundaryPolicy(path="/", default_visibility="public")
+    assert (
+        match_boundary(tmp_path / "src/app.py", tmp_path, PinoutConfig(boundaries=(root_only,)))
+        is None
+    )
+    empty_path = BoundaryPolicy(path="", default_visibility="public")
+    assert (
+        match_boundary(tmp_path / "src/app.py", tmp_path, PinoutConfig(boundaries=(empty_path,)))
+        is None
     )

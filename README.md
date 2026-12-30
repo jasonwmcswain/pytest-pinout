@@ -8,11 +8,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 <!-- METRICS-BADGES:START -->
-[![Coverage](https://img.shields.io/badge/coverage-93.1%25-brightgreen)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-93.2%25-brightgreen)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
 [![Pass Rate](https://img.shields.io/badge/pass%20rate-100%25-brightgreen)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-359%20passed-brightgreen)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-363%20passed-brightgreen)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
 <!-- METRICS-BADGES:END -->
-[![Type Check](https://img.shields.io/badge/ty-strict-blue)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
+[![Type Check](https://img.shields.io/badge/type%20check-ty-blue)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
 [![Code Style & Security](https://img.shields.io/badge/ruff-lint%20%2B%20bandit-261230?logo=ruff)](https://github.com/jasonwmcswain/pytest-pinout/actions/workflows/ci.yml)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561-blue)](src/pytest_pinout/py.typed)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-pytest%20%2B%20tomli%3C3.11-brightgreen)](pyproject.toml)
@@ -43,7 +43,7 @@ Large `pytest` suites suffer from a class of bugs that standard type checkers (`
 
 Every push and pull request is verified in [GitHub Actions CI](.github/workflows/ci.yml):
 
-- **Enforced coverage floor (`>=90%`):** Measured from interpreter start via `coverage.py` across the full suite (`93.1%` line coverage — 3,483 / 3,741 statements — with `100%` pass rate across `359` tests).
+- **Enforced coverage floor (`>=90%`):** Measured from interpreter start via `coverage.py` across the full suite (`93.2%` line coverage — 3,492 / 3,747 statements — with `100%` pass rate across `363` tests).
 - **Cross-version matrix:** Tested against Python `3.10`, `3.11`, `3.12`, and `3.13`, plus `pytest 8.x` and latest `pytest 9.x`.
 - **Static & security checks:** `ty check src`, PEP 561 `py.typed` marker, `ruff check src tests` (including Bandit `S` security rules), and `ruff format --check src tests`.
 - **Minimal runtime dependencies:** Requires only `pytest>=8.0` (plus `tomli>=2.0` on Python `<3.11`). Optional `beartype>=0.18` enables delegated runtime checks.
@@ -128,16 +128,16 @@ pytest --pinout=warn --pinout-json=reports/pinout.json --pinout-sarif=reports/pi
 
 ```mermaid
 flowchart LR
-    A["pytest Source Tree\n(conftest.py + test_*.py)"] --> B["AST Indexer\n(indexer.py)"]
-    M["Builtins & Plugin Manifests\n(manifests.py)"] --> C["6-Level Fixture Resolver\n(resolver.py)"]
+    A["pytest Source Tree<br/>(conftest.py + test_*.py)"] --> B["AST Indexer<br/>(indexer.py)"]
+    M["Builtins & Plugin Manifests<br/>(manifests.py)"] --> C["6-Level Fixture Resolver<br/>(resolver.py)"]
     D[".pinout_cache/dynamic_edges.json"] --> C
     B --> C
-    C --> E["DAG & Hygiene Auditor\n(PIN002, PIN004-PIN007)"]
-    C --> F["Static Type Bridge\n(type_bridge.py: PIN001, PIN003)"]
-    F --> F1["pyright / mypy\n(synthesized stubs)"]
-    F --> F2["fast-ast\n(zero-subprocess matcher)"]
-    R["pytest Runtime Plugin\n(plugin.py + runtime.py)"] --> D
-    R --> G["Reporters\n(Text / JSON / SARIF 2.1.0)"]
+    C --> E["DAG & Hygiene Auditor<br/>(PIN002, PIN004-PIN007)"]
+    C --> F["Static Type Bridge<br/>(type_bridge.py: PIN001, PIN003)"]
+    F --> F1["pyright / mypy<br/>(synthesized stubs)"]
+    F --> F2["fast-ast<br/>(zero-subprocess matcher)"]
+    R["pytest Runtime Plugin<br/>(plugin.py + runtime.py)"] --> D
+    R --> G["Reporters<br/>(Text / JSON / SARIF 2.1.0)"]
     E --> G
     F --> G
 ```
@@ -274,7 +274,7 @@ pinout_use_beartype = false
 | Command | Description |
 | :--- | :--- |
 | `pinout --version` | Print `pytest-pinout <version>`. |
-| `pinout check [PATHS...] [--fast] [--type-checker {auto,pyright,mypy,fast-ast}] [--format {text,json,sarif}] [-o FILE] [--root DIR] [--config FILE] [--fail-on-warnings]` | Run static fixture contract verification. Exits `0` on clean/warnings-only (unless `--fail-on-warnings`), `1` on errors, `2` on usage/config/IO errors. |
+| `pinout check [PATHS...] [--fast] [--type-checker {auto,pyright,mypy,fast-ast}] [--format {text,json,sarif}] [--output/-o FILE] [--root DIR] [--config FILE] [--fail-on-warnings]` | Run static fixture contract verification. Exits `0` on clean/warnings-only (unless `--fail-on-warnings`), `1` on errors, `2` on usage/config/IO errors. |
 | `pinout graph [TARGET] [--format {text,json}] [--root DIR] [--config FILE]` | Render the resolved fixture dependency graph for the whole project, a file/path prefix, or a pytest nodeid. |
 | `pinout init-manifests [--root DIR] [--output FILE]` | Introspect installed `pytest11` plugins and write fixture manifests (default: `<root>/.pinout_cache/plugin_manifests.json`). |
 

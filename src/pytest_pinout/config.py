@@ -61,6 +61,12 @@ def _parse_boundaries(raw_boundaries: Any) -> tuple[BoundaryPolicy, ...]:
     for entry in raw_boundaries:
         if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
             raise ValueError("Each [[tool.pinout.boundaries]] entry must define a string 'path'")
+        raw_path = entry["path"]
+        normalized_path = raw_path.strip().replace("\\", "/")
+        if not normalized_path or normalized_path.strip("/") == "":
+            raise ValueError(
+                "Each [[tool.pinout.boundaries]] 'path' must be a non-empty relative path"
+            )
         raw_vis = entry.get("default_visibility")
         vis = (
             cast(Visibility, _validate_choice(raw_vis, _VISIBILITIES, "default_visibility"))
@@ -180,7 +186,7 @@ def match_boundary(file_path: Path, root: Path, config: PinoutConfig) -> Boundar
 
     for policy in config.boundaries:
         pattern = policy.path.replace("\\", "/")
-        if pattern.startswith("./"):
+        if pattern.startswith("./") and len(pattern) > 2:
             pattern = pattern[2:]
         if any(ch in pattern for ch in _GLOB_CHARS):
             if fnmatch.fnmatchcase(rel, pattern):
@@ -191,8 +197,10 @@ def match_boundary(file_path: Path, root: Path, config: PinoutConfig) -> Boundar
 
         is_dir_only = pattern.endswith("/")
         prefix = pattern.rstrip("/")
-        if prefix in {"", "."}:
+        if prefix == ".":
             return policy
+        if not prefix:
+            continue
         if (not is_dir_only and rel == prefix) or rel.startswith(prefix + "/"):
             return policy
 
