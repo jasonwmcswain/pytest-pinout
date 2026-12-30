@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from pytest_pinout.config import load_config, match_boundary
-from pytest_pinout.indexer import index_project
+from pytest_pinout.indexer import discover_files, index_project
 from pytest_pinout.manifests import get_all_manifest_fixtures
 from pytest_pinout.model import (
     SCOPE_RANK,
@@ -84,6 +84,8 @@ def _expand_paths_with_ancestor_conftests(root: Path, paths: Sequence[Path]) -> 
     seen: set[Path] = set()
     for raw_path in paths:
         candidate = raw_path.resolve() if raw_path.is_absolute() else (root / raw_path).resolve()
+        if not candidate.exists():
+            continue
         start = candidate if candidate.is_dir() else candidate.parent
         if start.is_relative_to(root):
             current = root
@@ -325,9 +327,11 @@ def check_cycles(graph: ProjectGraph) -> list[ContractViolation]:
 def check_untyped_and_orphaned(
     graph: ProjectGraph,
     config: PinoutConfig,
+    target_files: set[Path] | None = None,
 ) -> list[ContractViolation]:
     """Enforce ``PIN007`` fixture/test annotation hygiene and orphaned fixture detection."""
     violations: list[ContractViolation] = []
+    resolved_targets = {p.resolve() for p in target_files} if target_files is not None else None
 
     direct_parametrize_params: set[tuple[Path, str | None, str, int, str]] = {
         (
@@ -350,6 +354,8 @@ def check_untyped_and_orphaned(
             referenced_keys.add(_pin_key(ancestor))
 
     for path in sorted(graph.modules):
+        if resolved_targets is not None and path.resolve() not in resolved_targets:
+            continue
         mod = graph.modules[path]
 
         for pin in mod.fixtures:
@@ -447,9 +453,15 @@ def audit_project(
     root_resolved = root.resolve()
     cfg = load_config(root_resolved) if config is None else config
     manifests = get_all_manifest_fixtures(root_resolved)
-    effective_paths = (
-        _expand_paths_with_ancestor_conftests(root_resolved, paths) if paths is not None else None
-    )
+    target_files: set[Path] | None = None
+    if paths is not None:
+        discovered = discover_files(root_resolved, cfg, paths=paths)
+        target_files = set(discovered)
+        effective_paths: list[Path] | None = (
+            _expand_paths_with_ancestor_conftests(root_resolved, discovered) if discovered else []
+        )
+    else:
+        effective_paths = None
     modules = index_project(root_resolved, cfg, paths=effective_paths)
     dynamic_edges = load_dynamic_edges(root_resolved)
     graph = resolve_graph(
@@ -503,7 +515,7 @@ def audit_project(
                         violations.append(scope_violation)
 
     violations.extend(check_cycles(graph))
-    violations.extend(check_untyped_and_orphaned(graph, cfg))
+    violations.extend(check_untyped_and_orphaned(graph, cfg, target_files=target_files))
 
     selected_backend = "fast-ast" if fast else (type_checker or cfg.type_checker)
     type_violations, backend_used, typecheck_seconds = check_type_contracts(

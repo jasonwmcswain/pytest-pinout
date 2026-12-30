@@ -1010,3 +1010,88 @@ class TestAuditProject:
         )
         result, _ = audit_project(tmp_path, fast=True)
         assert result.violations == []
+
+    def test_audit_project_scoped_paths_skips_ancestor_pin007(self, tmp_path: Path) -> None:
+        _write(
+            tmp_path / "tests" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def sibling_only() -> str:
+                return "used-by-other"
+
+            @pytest.fixture
+            def ancestor_untyped():
+                return 1
+            """,
+        )
+        _write(
+            tmp_path / "tests" / "other" / "test_other.py",
+            """
+            def test_other(sibling_only: str) -> None:
+                assert sibling_only
+            """,
+        )
+        _write(
+            tmp_path / "tests" / "sub" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def local_unused() -> int:
+                return 0
+            """,
+        )
+        _write(
+            tmp_path / "tests" / "sub" / "test_sub.py",
+            """
+            def test_sub(ancestor_untyped: int) -> None:
+                assert ancestor_untyped == 1
+            """,
+        )
+
+        cfg = PinoutConfig(
+            require_fixture_annotations="warn",
+            fail_on_unused=True,
+        )
+        result, _ = audit_project(
+            tmp_path,
+            config=cfg,
+            paths=[tmp_path / "tests" / "sub"],
+            fast=True,
+        )
+        assert len(result.violations) == 1
+        violation = result.violations[0]
+        assert violation.code == "PIN007"
+        assert violation.file == (tmp_path / "tests" / "sub" / "conftest.py").resolve()
+        assert "local_unused" in violation.message
+
+    def test_audit_project_nonexistent_path_does_not_audit_ancestor_conftest(
+        self, tmp_path: Path
+    ) -> None:
+        _write(
+            tmp_path / "tests" / "conftest.py",
+            """
+            import pytest
+
+            @pytest.fixture
+            def ancestor_untyped():
+                return 1
+            """,
+        )
+        cfg = PinoutConfig(
+            require_fixture_annotations="error",
+            fail_on_unused=True,
+        )
+        result, graph = audit_project(
+            tmp_path,
+            config=cfg,
+            paths=[tmp_path / "tests" / "does_not_exist"],
+            fast=True,
+        )
+        assert result.violations == []
+        assert result.indexed_conftests == 0
+        assert result.indexed_fixtures == 0
+        assert result.indexed_tests == 0
+        assert graph.modules == {}
