@@ -856,6 +856,7 @@ def test_fast_ast_literals_callables_unions_tuples_and_generics(tmp_path: Path) 
         _edge("tv_ok", "T", "str", 17),
         _edge("raw_sub", "list[int]", "Sequence", 18),
         _edge("sub_from_raw", "list", "Sequence[int]", 19),
+        _edge("map_cov", "dict[str, Sub]", "Mapping[str, Base]", 20),
     ]
     bad_edges = [
         _edge("lit_bool_vs_int", "Literal[True]", "Literal[1]", 30),
@@ -869,6 +870,9 @@ def test_fast_ast_literals_callables_unions_tuples_and_generics(tmp_path: Path) 
         _edge("none_to_sub", "None", "Sequence[int]", 38),
         _edge("cycle_bad", "CycleA", "Unrelated", 39),
         _edge("list_to_set", "list[int]", "set[int]", 40),
+        _edge("dict_kv_bad", "dict[str, int]", "dict[int, bytes]", 41),
+        _edge("dict_val_bad", "dict[str, int]", "dict[str, str]", 42),
+        _edge("dict_inv_sub", "dict[str, Sub]", "dict[str, Base]", 43),
     ]
     mod = ModuleIndex(
         file=pin_file,
@@ -881,6 +885,7 @@ def test_fast_ast_literals_callables_unions_tuples_and_generics(tmp_path: Path) 
         ],
         class_bases={
             "UserDict": ("TypedDict",),
+            "Sub": ("Base",),
             "CycleA": ("CycleB",),
             "CycleB": ("CycleA",),
         },
@@ -891,7 +896,7 @@ def test_fast_ast_literals_callables_unions_tuples_and_generics(tmp_path: Path) 
         edges=[*valid_edges, *bad_edges],
     )
     violations = fast_ast_type_check(graph, PinoutConfig())
-    assert [(v.code, v.lineno) for v in violations] == [("PIN001", line) for line in range(30, 41)]
+    assert [(v.code, v.lineno) for v in violations] == [("PIN001", line) for line in range(30, 44)]
 
 
 def test_synthesize_bridge_relative_imports_nested_classes_and_fallback(tmp_path: Path) -> None:
@@ -1097,3 +1102,22 @@ def test_manifest_and_stub_edge_cases(tmp_path: Path) -> None:
     )
     assert used == "pyright"
     assert violations == []
+
+
+def test_run_mypy_isolates_from_target_repo_config(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "pyproject.toml",
+        '[tool.mypy]\ndisable_error_code = ["arg-type"]\nignore_errors = true\n',
+    )
+    graph = _build_graph(
+        tmp_path,
+        {
+            "conftest.py": "import pytest\n@pytest.fixture\ndef count() -> int: return 1\n",
+            "test_cfg.py": "def test_cfg(count: str) -> None: pass\n",
+        },
+    )
+    violations, used, _ = check_type_contracts(graph, PinoutConfig(), backend="mypy")
+    assert used == "mypy"
+    assert len(violations) == 1
+    assert violations[0].code == "PIN001"
+    assert (tmp_path / ".pinout_cache" / "mypy.ini").is_file()

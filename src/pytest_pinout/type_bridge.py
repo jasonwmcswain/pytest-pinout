@@ -1124,9 +1124,17 @@ def run_mypy(contracts_path: Path, cache_dir: Path, root: Path) -> list[tuple[in
         mypy_paths.append(existing)
     env["MYPYPATH"] = os.pathsep.join(mypy_paths)
 
+    config_path = cache_dir / "mypy.ini"
+    config_path.write_text(
+        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
+        encoding="utf-8",
+    )
+
     proc = subprocess.run(  # noqa: S603
         [
             mypy_bin,
+            "--config-file",
+            str(config_path),
             "--output=json",
             "--no-error-summary",
             "--ignore-missing-imports",
@@ -1451,7 +1459,7 @@ def _is_subscript_assignable(
         )
         return all(_is_node_assignable(pe, c_elts[0], env, depth + 1) for pe in sample)
 
-    if cons_head in {"Mapping", "MutableMapping"} and len(p_elts) == 2 and len(c_elts) == 2:
+    if cons_head in {"dict", "Mapping", "MutableMapping"} and len(p_elts) == 2 and len(c_elts) == 2:
         key_ok = _is_invariant_match(p_elts[0], c_elts[0], env, depth + 1)
         val_ok = (
             _is_node_assignable(p_elts[1], c_elts[1], env, depth + 1)
