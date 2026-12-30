@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from pytest_pinout.manifests import MANIFEST_IMPORTS
+from pytest_pinout.manifests import MANIFEST_IMPORTS, is_bundled_plugin_fallback
 from pytest_pinout.model import (
     BindingEdge,
     ContractViolation,
@@ -849,6 +849,8 @@ def _is_checked_binding(edge: BindingEdge) -> bool:
 
 def _is_checked_liskov(override: FixturePin, ancestor: FixturePin) -> bool:
     if override.return_annotation is None or ancestor.return_annotation is None:
+        return False
+    if is_bundled_plugin_fallback(ancestor):
         return False
     if _pin_key(override) == _pin_key(ancestor):
         return False

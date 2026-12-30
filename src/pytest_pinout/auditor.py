@@ -10,7 +10,7 @@ from typing import Literal
 
 from pytest_pinout.config import load_config, match_boundary
 from pytest_pinout.indexer import discover_files, index_project
-from pytest_pinout.manifests import get_all_manifest_fixtures
+from pytest_pinout.manifests import get_all_manifest_fixtures, is_bundled_plugin_fallback
 from pytest_pinout.model import (
     SCOPE_RANK,
     ConsumerSocket,
@@ -223,6 +223,8 @@ def check_shadowing(graph: ProjectGraph, config: PinoutConfig) -> list[ContractV
     for override, ancestor in graph.shadow_pairs:
         if override.explicit_override:
             continue
+        if is_bundled_plugin_fallback(ancestor):
+            continue
         if "PIN002" in override.ignore_codes or "PIN002" in ancestor.ignore_codes:
             continue
         ancestor_ref = _format_ref(ancestor.file, ancestor.lineno)
@@ -259,6 +261,36 @@ def check_cycles(graph: ProjectGraph) -> list[ContractViolation]:
             continue
         dst_key = _pin_key(edge.provider)
         adj_sets.setdefault(src_key, set()).add(dst_key)
+
+    # Propagate cross-layer shadowing into ancestor fixture dependencies while excluding
+    # super-shadowing (override -> ancestor) and disjoint sibling scopes.
+    for override, ancestor in graph.shadow_pairs:
+        if override.is_builtin or is_bundled_plugin_fallback(ancestor):
+            continue
+        ov_key = _pin_key(override)
+        anc_key = _pin_key(ancestor)
+        if ov_key == anc_key or not override.owner_dir.parts:
+            continue
+        ov_dir = override.owner_dir.resolve()
+        ov_is_conftest = override.file.name == "conftest.py"
+        for src_key, dsts in list(adj_sets.items()):
+            if anc_key not in dsts or src_key == ov_key:
+                continue
+            src_pin = pins_by_key.get(src_key)
+            if src_pin is None or not src_pin.owner_dir.parts:
+                continue
+            if override.class_name is not None and (
+                src_pin.file != override.file or src_pin.class_name != override.class_name
+            ):
+                continue
+            src_dir = src_pin.owner_dir.resolve()
+            same_scope = (
+                (src_pin.file == override.file)
+                or (src_pin.file.name == "conftest.py" and ov_dir.is_relative_to(src_dir))
+                or (ov_is_conftest and src_dir.is_relative_to(ov_dir))
+            )
+            if same_scope:
+                dsts.add(ov_key)
 
     adj: dict[_PinKey, tuple[_PinKey, ...]] = {
         key: tuple(sorted(neighbors, key=_pin_sort_key)) for key, neighbors in adj_sets.items()

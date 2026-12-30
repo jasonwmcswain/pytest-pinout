@@ -438,6 +438,27 @@ def resolve_graph(
                     skip_pin=skip_pin,
                 )
                 if not candidates:
+                    if skip_pin is not None:
+                        self_resolution: ResolutionKind = (
+                            "conftest"
+                            if consumer_mod is not None and consumer_mod.is_conftest
+                            else ("class" if skip_pin.class_name else "module")
+                        )
+                        edges.append(
+                            BindingEdge(
+                                consumer=consumer,
+                                param_name=param.name,
+                                param_annotation=param.annotation,
+                                provider=skip_pin,
+                                resolution=(
+                                    "indirect_parametrize"
+                                    if param_state == "indirect"
+                                    else self_resolution
+                                ),
+                                shadow_chain=(),
+                            )
+                        )
+                        continue
                     edges.append(
                         BindingEdge(
                             consumer=consumer,

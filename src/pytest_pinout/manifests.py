@@ -60,6 +60,13 @@ def _plugin_pin(
     )
 
 
+def is_bundled_plugin_fallback(pin: FixturePin) -> bool:
+    """Return True for synthetic bundled fallback plugin fixtures (``<plugin:...>``)."""
+    return (
+        not pin.is_builtin and pin.plugin_name is not None and str(pin.file).startswith("<plugin:")
+    )
+
+
 BUILTIN_FIXTURES: dict[str, FixturePin] = {
     "request": _builtin_pin("request", "function", "pytest.FixtureRequest"),
     "tmp_path": _builtin_pin("tmp_path", "function", "pathlib.Path"),
