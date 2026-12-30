@@ -587,3 +587,29 @@ def test_get_all_manifest_fixtures_precedence(tmp_path: Path) -> None:
     assert merged["tmp_path"] == BUILTIN_FIXTURES["tmp_path"]
     assert merged["tmp_path"].is_builtin is True
     assert merged["tmp_path"].return_annotation == "pathlib.Path"
+
+
+def test_extract_fixture_pin_preserves_operand_quoted_unions() -> None:
+    cases: list[tuple[str, str | None]] = [
+        ("'Foo' | 'Bar'", "'Foo' | 'Bar'"),
+        ('"Foo" | "Bar"', '"Foo" | "Bar"'),
+        ("'Foo'", "Foo"),
+        ('"AsyncIterator[bytes]"', "AsyncIterator[bytes]"),
+        ("'a'b'", "'a'b'"),
+        ("''", None),
+    ]
+    for raw_annotation, expected in cases:
+
+        def _fx() -> Any:
+            return None
+
+        _fx.__annotations__ = {"return": raw_annotation}
+        _fx._pytestfixturefunction = SimpleNamespace(  # type: ignore[attr-defined]
+            scope="function",
+            name=None,
+            autouse=False,
+            params=None,
+        )
+        pin = extract_fixture_pin_from_obj("fx", _fx, "p")
+        assert pin is not None
+        assert pin.return_annotation == expected

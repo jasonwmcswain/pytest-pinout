@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.metadata
 import inspect
 import json
@@ -269,7 +270,12 @@ def _format_annotation(annotation: Any) -> str | None:
     if isinstance(annotation, str):
         stripped = annotation.strip()
         if len(stripped) >= 2 and stripped[0] == stripped[-1] and stripped[0] in {"'", '"'}:
-            stripped = stripped[1:-1].strip()
+            try:
+                tree = ast.parse(stripped, mode="eval")
+            except SyntaxError:
+                return stripped
+            if isinstance(tree.body, ast.Constant) and isinstance(tree.body.value, str):
+                stripped = tree.body.value.strip()
         return stripped or None
     if isinstance(annotation, type):
         if annotation.__module__ == "builtins":
