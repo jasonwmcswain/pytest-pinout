@@ -169,14 +169,14 @@ def test_format_text_includes_header_labels_and_summary(tmp_path: Path) -> None:
 
     assert "Indexed 2 conftest.py files, 5 fixtures, 3 test functions (fast-ast: 0.12s)" in output
     assert "PIN001 [error] Type contract mismatch" in output
-    assert "Consumer : tests/test_app.py:12" in output
-    assert "Provider : tests/conftest.py:4" in output
+    assert "Consumer   : tests/test_app.py:12" in output
+    assert "Provider   : tests/conftest.py:4" in output
     assert "PIN002 [error] Accidental fixture shadowing" in output
-    assert "Override : tests/sub/conftest.py:8" in output
-    assert "Ancestor : tests/conftest.py:3" in output
+    assert "Override   : tests/sub/conftest.py:8" in output
+    assert "Ancestor   : tests/conftest.py:3" in output
     assert "PIN007 [warning] Untyped or orphaned fixture" in output
-    assert "Detail   : Expected int, got str." in output
-    assert "Fix      : Return int from fixture 'user_id'." in output
+    assert "Detail     : Expected int, got str." in output
+    assert "Remediation: Return int from fixture 'user_id'." in output
     assert "Found 2 errors, 1 warning across 3 tests (0.46s)." in output
 
 
@@ -201,7 +201,7 @@ def test_format_text_singular_counts_and_external_paths(tmp_path: Path) -> None:
         total_seconds=1.0,
     )
     output = format_text(result, tmp_path)
-    assert "Consumer : tests/test_x.py::test_one" in output
+    assert "Consumer   : tests/test_x.py::test_one" in output
     assert "Found 1 error, 0 warnings across 1 test (1.00s)." in output
 
 

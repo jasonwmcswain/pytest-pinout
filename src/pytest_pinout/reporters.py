@@ -136,12 +136,12 @@ def format_text(result: AuditResult, root: Path) -> str:
             consumer_display = f"{_rel_path_str(v.file, root)}:{v.lineno}"
         else:
             consumer_display = _rel_path_str(v.file, root)
-        lines.append(f"  {primary_label:<8} : {consumer_display}")
+        lines.append(f"  {primary_label:<11}: {consumer_display}")
         if v.provider_ref:
-            lines.append(f"  {secondary_label:<8} : {_format_ref_rel(v.provider_ref, root)}")
-        lines.append(f"  Detail   : {v.message}")
+            lines.append(f"  {secondary_label:<11}: {_format_ref_rel(v.provider_ref, root)}")
+        lines.append(f"  {'Detail':<11}: {v.message}")
         if v.remediation:
-            lines.append(f"  Fix      : {v.remediation}")
+            lines.append(f"  Remediation: {v.remediation}")
 
     errors = sum(1 for v in result.violations if v.severity == "error")
     warnings = sum(1 for v in result.violations if v.severity == "warning")
