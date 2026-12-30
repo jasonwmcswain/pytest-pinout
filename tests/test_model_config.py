@@ -308,6 +308,11 @@ python_files = "test_*.py"
         ("[[tool.pinout.boundaries]]\ndefault_visibility = 'public'\n", "path"),
         ("[tool.pinout]\nboundaries = 'oops'\n", "boundaries"),
         ("[tool.pytest.ini_options]\ntestpaths = 123\n", "testpaths"),
+        ('[tool.pinout]\nstrict_shadowing = "false"\n', "strict_shadowing"),
+        ('[tool.pinout]\nenforce_liskov_overrides = "false"\n', "enforce_liskov_overrides"),
+        ('[tool.pinout]\nfail_on_unused = "false"\n', "fail_on_unused"),
+        ('[tool.pytest.ini_options]\npinout_use_beartype = "false"\n', "pinout_use_beartype"),
+        ("[tool.pinout]\nstrict_shadowing = 1\n", "strict_shadowing"),
     ],
 )
 def test_load_config_validation_errors(tmp_path: Path, toml_text: str, match: str) -> None:

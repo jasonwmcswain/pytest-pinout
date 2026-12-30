@@ -34,6 +34,14 @@ def _validate_choice(value: Any, allowed: tuple[str, ...], field_name: str) -> s
     return value
 
 
+def _validate_bool(value: Any, default: bool, field_name: str) -> bool:
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ValueError(f"Invalid value {value!r} for {field_name}; expected bool")
+    return value
+
+
 def _parse_str_tuple(value: Any, default: tuple[str, ...], field_name: str) -> tuple[str, ...]:
     if value is None:
         return default
@@ -138,14 +146,20 @@ def load_config(root: Path, pyproject_path: Path | None = None) -> PinoutConfig:
 
     return PinoutConfig(
         type_checker=type_checker,
-        strict_shadowing=bool(pinout_cfg.get("strict_shadowing", True)),
-        enforce_liskov_overrides=bool(pinout_cfg.get("enforce_liskov_overrides", True)),
+        strict_shadowing=_validate_bool(
+            pinout_cfg.get("strict_shadowing"), True, "strict_shadowing"
+        ),
+        enforce_liskov_overrides=_validate_bool(
+            pinout_cfg.get("enforce_liskov_overrides"), True, "enforce_liskov_overrides"
+        ),
         require_fixture_annotations=require_fixture_annotations,
         require_test_param_annotations=require_test_param_annotations,
-        fail_on_unused=bool(pinout_cfg.get("fail_on_unused", False)),
+        fail_on_unused=_validate_bool(pinout_cfg.get("fail_on_unused"), False, "fail_on_unused"),
         runtime_mode=runtime_mode,
         runtime_sample_size=runtime_sample_size,
-        use_beartype=bool(ini_cfg.get("pinout_use_beartype", False)),
+        use_beartype=_validate_bool(
+            ini_cfg.get("pinout_use_beartype"), False, "pinout_use_beartype"
+        ),
         testpaths=_parse_str_tuple(ini_cfg.get("testpaths"), (), "testpaths"),
         python_files=_parse_str_tuple(
             ini_cfg.get("python_files"), ("test_*.py", "*_test.py"), "python_files"
