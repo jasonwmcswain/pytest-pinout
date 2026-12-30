@@ -8,7 +8,7 @@ import inspect
 import json
 import logging
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_origin
 
 from pytest_pinout.model import FixturePin, ScopeName, Visibility
 
@@ -284,10 +284,13 @@ def _format_annotation(annotation: Any) -> str | None:
             if isinstance(tree.body, ast.Constant) and isinstance(tree.body.value, str):
                 stripped = tree.body.value.strip()
         return stripped or None
+    if get_origin(annotation) is not None:
+        return str(annotation)
     if isinstance(annotation, type):
         if annotation.__module__ == "builtins":
             return annotation.__qualname__
-        return f"{annotation.__module__}.{annotation.__qualname__}"
+        module = "pathlib" if annotation.__module__ == "pathlib._local" else annotation.__module__
+        return f"{module}.{annotation.__qualname__}"
     return str(annotation)
 
 

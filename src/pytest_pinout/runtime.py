@@ -270,7 +270,10 @@ def _check_type_object(value: Any, target: Any, depth: int) -> str | None:
 
 
 def _is_qualifier_name(origin: Any, name: str) -> bool:
-    if origin is getattr(typing, name, None):
+    if origin is None:
+        return False
+    target = getattr(typing, name, None)
+    if target is not None and origin is target:
         return True
     return (
         getattr(origin, "__module__", "") == "typing_extensions"

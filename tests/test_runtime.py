@@ -148,7 +148,8 @@ class TestSafeGetTypeHints:
             return True
 
         hints, deferred = safe_get_type_hints_with_deferred(fn)
-        assert hints == {"a": int, "b": str, "unannotated": object, "return": bool}
+        expected_unannotated = Optional[object] if sys.version_info < (3, 11) else object  # noqa: UP045
+        assert hints == {"a": int, "b": str, "unannotated": expected_unannotated, "return": bool}
         assert deferred == 0
         assert safe_get_type_hints(fn) == hints
 
